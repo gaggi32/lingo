@@ -2,6 +2,18 @@
 
 All notable changes to Lingo. Versions from 0.2.0 on match the GitHub releases.
 
+## [1.3.0] — 2026-11-30
+### Added
+- The pop-up also animates when it closes, rolling back up.
+- Views slide in from their side, the sidebar highlight glides, and menus and history entries animate in and out.
+- History's copy button shows a tick when it has copied.
+### Changed
+- A calmer look: flat buttons and cards, lighter text in IBM Plex Sans, and no more all-caps headings.
+- The pop-up unrolls without squashing its text, and glides to its new height when its content changes.
+- If the pop-up is open behind another window, the shortcut brings it to the front instead of closing it.
+### Fixed
+- The pop-up no longer sometimes opens as a thin strip, cut off at the bottom.
+
 ## [1.2.2] — 2026-11-17
 ### Changed
 - After an update, "What's new" lists up to ten versions you skipped, not three.
