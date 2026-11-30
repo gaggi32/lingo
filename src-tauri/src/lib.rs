@@ -11,6 +11,7 @@ mod secret;
 mod settings;
 mod usage;
 
+use std::path::Path;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -61,6 +62,9 @@ const BLUR_GRACE: Duration = Duration::from_millis(400);
 /// Passed to ourselves by the autostart entry so a login launch stays in the
 /// tray instead of throwing the desk window at the user.
 const AUTOSTART_FLAG: &str = "--hidden";
+
+/// Holds the version that ran last, in a file of its own beside settings.json.
+const LAST_RUN_FILE: &str = "last-run";
 
 /// History database, resolved by tauri-plugin-sql inside the app data dir.
 const DB_URL: &str = "sqlite:lingo.db";
@@ -849,6 +853,27 @@ fn migrations() -> Vec<Migration> {
     }]
 }
 
+// ---- Startup ----------------------------------------------------------------
+
+/// Whether `version` runs for the first time, noting it in `file`. When that
+/// can't be written the answer is no, or it would be yes at every login.
+fn first_run_of(file: &Path, version: &str) -> bool {
+    if std::fs::read_to_string(file).is_ok_and(|last| last.trim() == version) {
+        return false;
+    }
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    std::fs::write(file, version).is_ok()
+}
+
+/// A login launch stays in the tray, except the first one of a new version.
+/// The updater restarts the app with the arguments it was started with, so
+/// after a login launch it came back with `--hidden` and seemed not to open.
+fn starts_in_tray(hidden_flag: bool, first_run: bool) -> bool {
+    hidden_flag && !first_run
+}
+
 // ---- Entry ------------------------------------------------------------------
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1006,9 +1031,15 @@ pub fn run() {
                 }
             }
 
-            // Launched at login → stay quiet in the tray. Launched by hand →
-            // show the desk window so it is obvious Lingo started.
-            if !std::env::args().any(|a| a == AUTOSTART_FLAG) {
+            // Launched at login → stay quiet in the tray. Launched by hand, or
+            // restarted by an update → show the desk window so it is obvious
+            // Lingo started.
+            let first_run = app
+                .path()
+                .app_config_dir()
+                .is_ok_and(|d| first_run_of(&d.join(LAST_RUN_FILE), env!("CARGO_PKG_VERSION")));
+            let hidden_flag = std::env::args().any(|a| a == AUTOSTART_FLAG);
+            if !starts_in_tray(hidden_flag, first_run) {
                 show_desk(&handle);
             }
 
@@ -1021,6 +1052,36 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An empty folder of its own for one test.
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("lingo-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_new_version_opens_its_window_once_even_when_started_hidden() {
+        let dir = scratch("first-run");
+        let file = dir.join("config").join(LAST_RUN_FILE);
+        // Coming from a version that kept no such file.
+        assert!(!starts_in_tray(true, first_run_of(&file, "1.3.1")));
+        assert!(starts_in_tray(true, first_run_of(&file, "1.3.1")));
+        assert!(!starts_in_tray(true, first_run_of(&file, "1.4.0")));
+        assert!(starts_in_tray(true, first_run_of(&file, "1.4.0")));
+        // Started by hand, it always opens.
+        assert!(!starts_in_tray(false, first_run_of(&file, "1.4.0")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_version_that_cannot_be_noted_does_not_open_at_every_login() {
+        let dir = scratch("first-run-readonly");
+        // A folder where the file should be can't be written to.
+        assert!(!first_run_of(&dir, "1.3.1"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn an_unpinned_source_is_left_for_google_to_work_out() {
