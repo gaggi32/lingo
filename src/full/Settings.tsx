@@ -5,6 +5,8 @@ import {
   isEnabled as autostartEnabled,
 } from "@tauri-apps/plugin-autostart";
 import { LangButton, LangList, LangPopover } from "../components/LangPicker";
+import { Presence } from "../components/motion/Presence";
+import { Switch } from "../components/Switch";
 import {
   AlertIcon,
   CheckIcon,
@@ -96,27 +98,15 @@ export default function SettingsPanel({ settings, save }: Props) {
 function Section({
   title,
   hint,
-  raised,
   children,
 }: {
   title: string;
   hint?: string;
-  /**
-   * Lifts this card (and everything it contains) above the other Sections.
-   *
-   * Every card is its own stacking context — `.sheet` sets `backdrop-blur`,
-   * and `backdrop-filter` creates one — so a popover floated inside one card
-   * can never out-rank a *later* card no matter its z-index: the comparison
-   * happens one level up, between the cards themselves, and DOM order decides
-   * ties there. A card that is currently floating a popover needs to win that
-   * outer comparison too, which is what this does.
-   */
-  raised?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <section className={raised ? "relative z-10" : undefined}>
-      <h2 className="text-[13px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+    <section>
+      <h2 className="text-[14.5px] font-medium">
         {title}
       </h2>
       {hint && (
@@ -124,7 +114,7 @@ function Section({
           {hint}
         </p>
       )}
-      <div className="sheet mt-3 divide-y divide-slate-200/70 rounded-xl dark:divide-slate-700/60">
+      <div className="sheet mt-3 divide-y divide-slate-900/[0.07] rounded-xl dark:divide-white/[0.07]">
         {children}
       </div>
     </section>
@@ -143,7 +133,7 @@ function Row({
   return (
     <div className="flex items-start gap-4 px-4 py-3">
       <div className="min-w-0 flex-1">
-        <p className="text-[13.5px] font-medium">{label}</p>
+        <p className="text-[13.5px]">{label}</p>
         {description && (
           <p className="mt-0.5 text-[12.5px] leading-snug text-slate-500 dark:text-slate-400">
             {description}
@@ -155,58 +145,12 @@ function Row({
   );
 }
 
-/**
- * A switch, drawn rather than borrowed from the platform.
- *
- * The knob is anchored with an explicit `left-0` and only ever moved by a
- * transform. Leaving `left` unset would place it at its static position, which
- * inside a `<button>` means the middle of the track — the browser's default
- * `text-align: center` applies to the abspos origin too — so it would sit off
- * its rail and slide the wrong distance.
- */
-function Toggle({
-  on,
-  onChange,
-  label,
-}: {
-  on: boolean;
-  onChange: (next: boolean) => void;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={() => onChange(!on)}
-      className={[
-        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full",
-        "ring-1 ring-inset transition-colors duration-200",
-        "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-iris-500/40",
-        on
-          ? "bg-iris-500 ring-iris-600/20 hover:bg-iris-400 dark:bg-iris-500 dark:ring-black/20"
-          : "bg-slate-300 ring-slate-900/10 hover:bg-slate-400 dark:bg-slate-700 dark:ring-white/10 dark:hover:bg-slate-600",
-      ].join(" ")}
-    >
-      <span
-        aria-hidden
-        className={[
-          "pointer-events-none absolute left-0 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full",
-          "bg-white shadow-md ring-1 ring-slate-900/10 transition-transform duration-200 ease-out",
-          on ? "translate-x-[22px]" : "translate-x-[2px]",
-        ].join(" ")}
-      />
-    </button>
-  );
-}
-
 function Link({ url, children }: { url: string; children: React.ReactNode }) {
   return (
     <button
       type="button"
       onClick={() => void openLink(url).catch((e) => console.error(e))}
-      className="inline-flex items-center gap-1 text-[12.5px] font-medium text-iris-600 transition-colors hover:text-iris-700 dark:text-iris-300 dark:hover:text-iris-200"
+      className="inline-flex items-center gap-1 text-[12.5px] text-iris-600 transition-colors hover:text-iris-700 dark:text-iris-300 dark:hover:text-iris-200"
     >
       {children}
       <ExternalIcon className="text-[12px]" />
@@ -347,7 +291,7 @@ function KeySection() {
             type="button"
             onClick={() => void (draft.trim() ? submit() : recheck())}
             disabled={state === "checking" || (!draft.trim() && !saved)}
-            className="accent accent-hover shrink-0 rounded-lg px-3.5 text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40"
+            className="btn-main"
           >
             {state === "checking"
               ? "Checking…"
@@ -359,8 +303,9 @@ function KeySection() {
 
         {message && (
           <p
+            key={message}
             className={[
-              "mt-2 flex items-start gap-1.5 text-[12.5px] leading-snug",
+              "fx-appear mt-2 flex items-start gap-1.5 text-[12.5px] leading-snug",
               state === "ok"
                 ? "text-emerald-600 dark:text-emerald-400"
                 : "text-rose-600 dark:text-rose-400",
@@ -387,7 +332,7 @@ function KeySection() {
             <button
               type="button"
               onClick={() => void remove()}
-              className="text-[12.5px] font-medium text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              className="text-[12.5px] text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
             >
               Remove it
             </button>
@@ -417,7 +362,7 @@ function KeyGuide({ open }: { open: boolean }) {
   const note = "mt-0.5 block text-[12px] text-slate-500 dark:text-slate-400";
   return (
     <details open={open} className="group px-4 py-3">
-      <summary className="cursor-pointer select-none text-[13px] font-medium text-slate-700 dark:text-slate-200">
+      <summary className="cursor-pointer select-none text-[13px] text-slate-700 dark:text-slate-200">
         How to get a key (about 5 minutes)
       </summary>
       <ol className="mt-2.5 list-decimal space-y-2 pl-5 marker:text-slate-400">
@@ -528,6 +473,7 @@ function SpendingSection({ settings, save }: Props) {
 
 function TranslationSection({ settings, save }: Props) {
   const [picker, setPicker] = useState<"source" | "target" | null>(null);
+  const closePicker = useCallback(() => setPicker(null), []);
   const languages = useLanguages();
 
   const opening = startPair(settings);
@@ -537,7 +483,6 @@ function TranslationSection({ settings, save }: Props) {
       title="Translation"
       hint="The pair a window opens on. Changing either one here takes effect
             straight away, whichever way the switch below is set."
-      raised={picker !== null}
     >
       <Row label="Translate from">
         <div className="relative">
@@ -551,20 +496,22 @@ function TranslationSection({ settings, save }: Props) {
             open={picker === "source"}
             onToggle={() => setPicker((p) => (p === "source" ? null : "source"))}
           />
-          {picker === "source" && (
-            <LangPopover align="right" onClose={() => setPicker(null)}>
-              <LangList
-                languages={languages}
-                value={settings.sourceLang}
-                allowAuto
-                rows={7}
-                onPick={(code) => {
-                  setPicker(null);
-                  void save(withDefaultPair(settings, { source: code }));
-                }}
-              />
-            </LangPopover>
-          )}
+          <LangPopover
+            open={picker === "source"}
+            align="right"
+            onClose={closePicker}
+          >
+            <LangList
+              languages={languages}
+              value={settings.sourceLang}
+              allowAuto
+              rows={7}
+              onPick={(code) => {
+                setPicker(null);
+                void save(withDefaultPair(settings, { source: code }));
+              }}
+            />
+          </LangPopover>
         </div>
       </Row>
 
@@ -576,19 +523,21 @@ function TranslationSection({ settings, save }: Props) {
             open={picker === "target"}
             onToggle={() => setPicker((p) => (p === "target" ? null : "target"))}
           />
-          {picker === "target" && (
-            <LangPopover align="right" onClose={() => setPicker(null)}>
-              <LangList
-                languages={languages}
-                value={settings.targetLang}
-                rows={7}
-                onPick={(code) => {
-                  setPicker(null);
-                  void save(withDefaultPair(settings, { target: code }));
-                }}
-              />
-            </LangPopover>
-          )}
+          <LangPopover
+            open={picker === "target"}
+            align="right"
+            onClose={closePicker}
+          >
+            <LangList
+              languages={languages}
+              value={settings.targetLang}
+              rows={7}
+              onPick={(code) => {
+                setPicker(null);
+                void save(withDefaultPair(settings, { target: code }));
+              }}
+            />
+          </LangPopover>
         </div>
       </Row>
 
@@ -603,7 +552,7 @@ function TranslationSection({ settings, save }: Props) {
             : "Off: every window opens on the two above, whatever you last translated."
         }
       >
-        <Toggle
+        <Switch
           label="Remember the last pair"
           on={settings.rememberLastLang}
           onChange={(v) =>
@@ -638,7 +587,7 @@ function PopupSection({ settings, save }: Props) {
         label="Start from the clipboard"
         description="Opens with whatever you last copied, already translated. Long clippings are ignored rather than being billed for uninvited."
       >
-        <Toggle
+        <Switch
           label="Start from the clipboard"
           on={settings.prefillClipboard}
           onChange={(v) => void save({ ...settings, prefillClipboard: v })}
@@ -649,7 +598,7 @@ function PopupSection({ settings, save }: Props) {
         label="Keep text when reopening"
         description="Leaves whatever you were translating in the pop-up when you close it, so it is still there next time."
       >
-        <Toggle
+        <Switch
           label="Keep text when reopening"
           on={settings.preserveInput}
           onChange={(v) => void save({ ...settings, preserveInput: v })}
@@ -660,7 +609,7 @@ function PopupSection({ settings, save }: Props) {
         label="Translate as you type"
         description="Off means nothing is sent to Google — and nothing is billed — until you press Enter."
       >
-        <Toggle
+        <Switch
           label="Translate as you type"
           on={settings.liveTranslate}
           onChange={(v) => void save({ ...settings, liveTranslate: v })}
@@ -671,7 +620,7 @@ function PopupSection({ settings, save }: Props) {
         label="Copy automatically"
         description="Puts each translation on the clipboard the moment it arrives."
       >
-        <Toggle
+        <Switch
           label="Copy automatically"
           on={settings.autoCopy}
           onChange={(v) => void save({ ...settings, autoCopy: v })}
@@ -682,7 +631,7 @@ function PopupSection({ settings, save }: Props) {
         label="Keep a history"
         description="Translations you copy are saved locally so you can find them again."
       >
-        <Toggle
+        <Switch
           label="Keep a history"
           on={settings.saveHistory}
           onChange={(v) => void save({ ...settings, saveHistory: v })}
@@ -693,7 +642,7 @@ function PopupSection({ settings, save }: Props) {
         label="Stay on top of fullscreen apps"
         description="Keeps the pop-up visible above games and fullscreen video, even when they try to reclaim focus."
       >
-        <Toggle
+        <Switch
           label="Stay on top of fullscreen apps"
           on={settings.stayOnTopFullscreen}
           onChange={(v) => void save({ ...settings, stayOnTopFullscreen: v })}
@@ -781,8 +730,8 @@ function HotkeyRecorder({ settings, save }: Props) {
           className={[
             "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12.5px] transition-colors",
             recording
-              ? "border-iris-400 bg-iris-50 text-iris-700 ring-4 ring-iris-500/15 dark:bg-iris-500/15 dark:text-iris-200"
-              : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600",
+              ? "border-iris-500 text-iris-700 ring-[3px] ring-iris-500/15 dark:text-iris-200"
+              : "border-slate-900/[0.12] hover:border-slate-900/25 dark:border-white/[0.12] dark:hover:border-white/25",
           ].join(" ")}
         >
           <KeyboardIcon className="text-[14px] opacity-60" />
@@ -792,7 +741,7 @@ function HotkeyRecorder({ settings, save }: Props) {
             keys.map((k, i) => (
               <kbd
                 key={`${k}-${i}`}
-                className="rounded border border-slate-300 bg-slate-50 px-1.5 py-px font-sans text-[11px] dark:border-slate-600 dark:bg-slate-800"
+                className="fx-appear rounded border border-slate-900/[0.12] px-1.5 py-px font-sans text-[11px] dark:border-white/[0.14]"
               >
                 {k}
               </kbd>
@@ -850,7 +799,7 @@ function SystemSection() {
         {autostart === null ? (
           <span className="text-[12px] text-slate-400">unavailable</span>
         ) : (
-          <Toggle
+          <Switch
             label="Start with the computer"
             on={autostart}
             onChange={(v) => void toggleAutostart(v)}
@@ -926,7 +875,7 @@ function UpdateRow({ settings, save }: Props) {
         label="Check for updates"
         description="Once a day, Lingo asks GitHub for the version numbers and notes of its newest releases. Nothing else is sent, and nothing is downloaded until you press Install."
       >
-        <Toggle
+        <Switch
           label="Check for updates"
           on={settings.checkUpdates}
           onChange={(v) => void save({ ...settings, checkUpdates: v })}
@@ -940,12 +889,14 @@ function UpdateRow({ settings, save }: Props) {
           type="button"
           onClick={() => void check()}
           disabled={state === "checking"}
-          className="ghost px-2 py-1 text-[12.5px] font-medium disabled:opacity-40"
+          className="ghost px-2 py-1 text-[12.5px] disabled:opacity-40"
         >
           {state === "checking" ? "Checking…" : "Check now"}
         </button>
         {message && (
-          <span className="text-slate-500 dark:text-slate-400">{message}</span>
+          <span key={message} className="fx-appear text-slate-500 dark:text-slate-400">
+            {message}
+          </span>
         )}
         {newer && (
           <>
@@ -953,7 +904,7 @@ function UpdateRow({ settings, save }: Props) {
               type="button"
               onClick={() => void install(newer)}
               disabled={installing !== null}
-              className="rounded-md bg-iris-600 px-2.5 py-1 font-medium text-white transition-colors hover:bg-iris-700 disabled:opacity-60 dark:bg-iris-500 dark:hover:bg-iris-400"
+              className="btn-main px-2.5 py-1 text-[12.5px]"
             >
               {installLabel(newer, installing)}
             </button>
@@ -969,7 +920,7 @@ function UpdateRow({ settings, save }: Props) {
           </>
         )}
       </div>
-      {newer && entries.length > 0 && (
+      <Presence when={newer !== null && entries.length > 0} motion="fold">
         <div className="px-4 py-3">
           <p className="text-[13.5px] font-medium">
             {entries.length > 1
@@ -984,7 +935,7 @@ function UpdateRow({ settings, save }: Props) {
             installs it and restarts Lingo. Your key, settings and history stay.
           </p>
         </div>
-      )}
+      </Presence>
     </Section>
   );
 }
@@ -994,7 +945,7 @@ function AboutSection({ settings, save }: Props) {
     <>
     <UpdateRow settings={settings} save={save} />
     <section className="pb-2">
-      <h2 className="text-[13px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+      <h2 className="text-[14.5px] font-medium">
         About
       </h2>
       <div className="mt-3 space-y-2 text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">

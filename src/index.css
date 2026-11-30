@@ -9,7 +9,7 @@
 html,
 body {
   margin: 0;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -18,51 +18,69 @@ body {
 /* ----------------------------------------------------------------------------
  * Shared surfaces.
  *
- * Lingo's look is "ink on paper": a warm-white sheet in light mode, near-black
- * slate in dark, with one iris accent that only ever marks the thing you are
- * about to act on. Defined once here so the pop-up card and the desk window
- * read as the same object at two sizes.
+ * Lingo's look is "ink on paper": flat sheets with a hairline edge, and one
+ * iris accent that only ever marks the thing you are about to act on. No
+ * gradients, glass or inner rings. Defined once here so the pop-up card and
+ * the desk window read as the same object at two sizes.
  * ------------------------------------------------------------------------- */
+:root {
+  --switch-off: theme("colors.slate.300");
+  --switch-on: theme("colors.iris.600");
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --switch-off: theme("colors.slate.700");
+    --switch-on: theme("colors.iris.500");
+  }
+}
+
 @layer components {
   .app-bg {
-    @apply bg-gradient-to-b from-white via-slate-50 to-slate-100;
-    @apply dark:from-slate-950 dark:via-slate-950 dark:to-slate-900;
+    @apply bg-[#f8f8fb] dark:bg-[#0f1118];
   }
 
-  /* Cards, popovers, inputs. */
+  /* Cards, popovers. */
   .sheet {
-    @apply border border-slate-200/90 bg-white/90 shadow-sm shadow-slate-950/[0.04] backdrop-blur-sm;
-    @apply dark:border-slate-700/70 dark:bg-slate-900/85 dark:shadow-black/25;
+    @apply border border-slate-900/[0.08] bg-white dark:border-white/[0.08] dark:bg-[#171a23];
   }
 
-  /* The filled accent: translate button, active nav item, the app mark. */
-  .accent {
-    @apply bg-gradient-to-b from-iris-500 to-iris-700 text-white shadow-sm shadow-iris-900/30 ring-1 ring-inset ring-white/20;
-    @apply dark:from-iris-400 dark:to-iris-600 dark:shadow-black/40;
-  }
-  .accent-hover {
-    @apply enabled:hover:from-iris-400 enabled:hover:to-iris-600;
-    @apply dark:enabled:hover:from-iris-300 dark:enabled:hover:to-iris-500;
+  /* What floats above the page. */
+  .float {
+    @apply border border-slate-900/10 bg-white shadow-[0_12px_32px_-12px_rgba(15,23,42,0.3)] dark:border-white/10 dark:bg-[#1c202b] dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.6)];
   }
 
-  /* Tinted accent: language pills, the detected-language badge. */
+  /* The one main action on a screen. */
+  .btn-main {
+    @apply inline-flex shrink-0 items-center justify-center rounded-lg bg-iris-600 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-iris-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-iris-600;
+    @apply dark:bg-iris-500 dark:hover:bg-iris-400 dark:disabled:hover:bg-iris-500;
+  }
+
+  /* Tinted accent: the detected-language badge. */
   .accent-soft {
-    @apply bg-iris-50 text-iris-700 ring-1 ring-inset ring-iris-500/20;
-    @apply dark:bg-iris-500/15 dark:text-iris-200 dark:ring-iris-400/25;
+    @apply bg-iris-100/70 text-iris-700 dark:bg-iris-400/15 dark:text-iris-200;
   }
 
   /* Text inputs and textareas. */
   .field {
-    @apply w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[14px] text-slate-900 outline-none transition;
-    @apply placeholder:text-slate-400 focus:border-iris-400 focus:ring-4 focus:ring-iris-500/15;
-    @apply dark:border-slate-700 dark:bg-slate-900 dark:text-slate-50 dark:placeholder:text-slate-500 dark:focus:border-iris-400;
+    @apply w-full rounded-lg border border-slate-900/[0.12] bg-white px-3 py-2 text-[14px] text-slate-900 outline-none;
+    @apply placeholder:text-slate-400 focus:border-iris-500 focus:ring-[3px] focus:ring-iris-500/15;
+    @apply dark:border-white/[0.12] dark:bg-[#12151d] dark:text-slate-50 dark:placeholder:text-slate-500 dark:focus:border-iris-400;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.2s ease;
+  }
+  select.field {
+    @apply cursor-pointer appearance-none pr-8;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%2394a3b8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 10px center;
+    background-repeat: no-repeat;
   }
 
   /* Quiet secondary button. */
   .ghost {
-    @apply inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-slate-500 transition-colors;
-    @apply hover:bg-slate-900/[0.06] hover:text-slate-800;
-    @apply dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-100;
+    @apply inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] text-slate-500;
+    @apply hover:bg-slate-900/[0.05] hover:text-slate-800;
+    @apply dark:text-slate-400 dark:hover:bg-white/[0.07] dark:hover:text-slate-100;
   }
 }
 
@@ -207,22 +225,6 @@ html.pop [data-selectable] {
   animation: scan 1100ms linear infinite;
 }
 
-/* Soft pop for menus and language pickers. */
-@keyframes pop-in {
-  0% {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.97);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-.pop-in {
-  animation: pop-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  transform-origin: top center;
-}
-
 /* Brief confirmation after a copy. */
 @keyframes confirm {
   0% {
@@ -244,18 +246,14 @@ html.pop [data-selectable] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .unfurl,
-  .spine,
-  .settle,
-  .ink-in,
-  .pop-in,
-  .confirm,
-  .scan::after {
-    animation: none !important;
-  }
   .scan::after {
     display: none;
   }
+}
+
+/* Inside the pop-up's card nothing floats: pickers are part of it. */
+[data-card] .float {
+  @apply border-0 bg-transparent shadow-none dark:bg-transparent dark:shadow-none;
 }
 
 /* Quiet scrollbars. */

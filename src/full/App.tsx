@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CogIcon } from "../components/CogIcon";
+import { Presence } from "../components/motion/Presence";
+import { useGlide } from "../components/motion/useGlide";
 import Workbench from "./Workbench";
 import History from "./History";
 import SettingsPanel from "./Settings";
@@ -39,7 +41,10 @@ const NAV: { id: View; label: string; Icon: typeof LanguagesIcon }[] = [
 
 export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [view, setView] = useState<View>("translate");
+  const [view, setViewNow] = useState<View>("translate");
+  /** The side the current view came in from; none for the first one. */
+  const [from, setFrom] = useState<"left" | "right" | undefined>();
+  const nav = useGlide<HTMLUListElement>();
   /** The settings cog's one-tooth turn on hover is running. */
   const [cogTurning, setCogTurning] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -109,10 +114,17 @@ export default function App() {
     };
   }, [checkUpdates]);
 
-  const openInTranslator = useCallback((entry: HistoryEntry) => {
+  const setView = (next: View) => {
+    if (next === view) return;
+    const at = (id: View) => NAV.findIndex((n) => n.id === id);
+    setFrom(at(next) > at(view) ? "right" : "left");
+    setViewNow(next);
+  };
+
+  const openInTranslator = (entry: HistoryEntry) => {
     setHandoff(entry);
     setView("translate");
-  }, []);
+  };
 
   if (loadError) {
     return (
@@ -131,32 +143,39 @@ export default function App() {
   return (
     <div className="app-bg flex h-screen w-screen overflow-hidden text-slate-900 dark:text-slate-100">
       {/* ---- Rail ---------------------------------------------------------- */}
-      <nav className="flex w-[212px] shrink-0 flex-col border-r border-slate-200/80 bg-white/50 px-3 py-4 dark:border-slate-800 dark:bg-slate-950/40">
+      <nav className="flex w-[212px] shrink-0 flex-col border-r border-slate-900/[0.07] px-3 py-4 dark:border-white/[0.07]">
         <div className="mb-6 flex items-center gap-2.5 px-2">
           {/* The mark echoes the pop-up's accent spine. */}
-          <span className="flex h-8 w-8 items-center justify-center rounded-[10px] accent">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-iris-600 text-white dark:bg-iris-500">
             <LanguagesIcon className="text-[16px]" />
           </span>
           <div className="leading-tight">
-            <p className="text-[14px] font-semibold tracking-tight">Lingo</p>
+            <p className="text-[14px] font-medium">Lingo</p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               via Google Cloud
             </p>
           </div>
         </div>
 
-        <ul className="space-y-0.5">
+        <ul ref={nav.box} className="relative space-y-0.5">
+          <span
+            ref={nav.mark}
+            aria-hidden
+            className="fx-mark rounded-lg bg-slate-900/[0.06] dark:bg-white/[0.08]"
+          />
           {NAV.map(({ id, label, Icon }) => (
             <li key={id}>
               <button
                 type="button"
+                data-on={view === id}
+                aria-current={view === id ? "page" : undefined}
                 onClick={() => setView(id)}
                 onPointerEnter={id === "settings" ? () => setCogTurning(true) : undefined}
                 className={[
-                  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
+                  "no-press relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] transition-colors",
                   view === id
-                    ? "bg-iris-50 text-iris-700 dark:bg-iris-500/15 dark:text-iris-200"
-                    : "text-slate-600 hover:bg-slate-900/[0.05] dark:text-slate-400 dark:hover:bg-white/5",
+                    ? "text-slate-900 dark:text-slate-50 [&>svg]:text-iris-600 dark:[&>svg]:text-iris-300"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100",
                 ].join(" ")}
               >
                 {id === "settings" ? (
@@ -176,8 +195,8 @@ export default function App() {
 
         <div className="mt-auto space-y-3 px-1 pt-4">
           {newer && (
-            <div className="w-full rounded-lg bg-iris-50 px-2.5 py-2 text-[12px] leading-snug text-iris-700 dark:bg-iris-500/15 dark:text-iris-200">
-              <p className="font-semibold">
+            <div className="accent-soft fx-appear w-full rounded-lg px-2.5 py-2 text-[12px] leading-snug">
+              <p className="font-medium">
                 {installError
                   ? "Could not install it here."
                   : `Lingo ${newer.version} is out.`}
@@ -218,14 +237,15 @@ export default function App() {
                   </button>
                 )}
               </div>
-              {notesOpen && newerNotes.length > 0 && (
-                <div
-                  id="update-notes"
-                  className="tidy-scroll mt-2 max-h-64 overflow-y-auto border-t border-iris-200/70 pt-1.5 pr-1 dark:border-iris-400/20"
-                >
+              <Presence
+                when={notesOpen && newerNotes.length > 0}
+                motion="fold"
+                id="update-notes"
+              >
+                <div className="tidy-scroll mt-2 max-h-64 overflow-y-auto border-t border-iris-500/15 pr-1 pt-1.5">
                   <ReleaseEntries entries={newerNotes} compact />
                 </div>
-              )}
+              </Presence>
             </div>
           )}
 
@@ -236,7 +256,7 @@ export default function App() {
             {acceleratorToKeys(settings.hotkey).map((k) => (
               <kbd
                 key={k}
-                className="rounded border border-slate-300 bg-white px-1 py-px font-sans text-[10px] text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                className="rounded border border-slate-900/[0.12] px-1 py-px font-sans text-[10px] dark:border-white/[0.14]"
               >
                 {k}
               </kbd>
@@ -247,18 +267,21 @@ export default function App() {
 
       {/* ---- Content ------------------------------------------------------- */}
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {news && (
-          <WhatsNew
-            version={__APP_VERSION__}
-            entries={news.entries}
-            more={news.more}
-            onDone={() => {
-              setNews(null);
-              void markSeen(settings);
-            }}
-          />
-        )}
-        <div className="min-h-0 flex-1">
+        <Presence when={news} motion="fold" className="shrink-0">
+          {(n) => (
+            <WhatsNew
+              version={__APP_VERSION__}
+              entries={n.entries}
+              more={n.more}
+              onDone={() => {
+                setNews(null);
+                void markSeen(settings);
+              }}
+            />
+          )}
+        </Presence>
+        {/* Keyed, so each view comes in from the side it lies on. */}
+        <div key={view} data-from={from} className="fx-screen min-h-0 flex-1">
           {view === "translate" && (
             <Workbench
               settings={settings}

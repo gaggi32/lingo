@@ -51,7 +51,7 @@ export default function UsageMeter() {
   return (
     <div>
       <div className="mb-1 flex items-baseline justify-between gap-2">
-        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+        <span className="text-[11px] text-slate-500 dark:text-slate-400">
           This month
         </span>
         <span className="text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
@@ -59,10 +59,10 @@ export default function UsageMeter() {
         </span>
       </div>
 
-      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-900/[0.08] dark:bg-white/10">
         <div
           className={[
-            "h-full rounded-full transition-[width] duration-500",
+            "h-full rounded-full transition-[width,background-color] duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)]",
             usage.quotaBlocked || share >= 100
               ? "bg-rose-500"
               : share > 75 || over > 0

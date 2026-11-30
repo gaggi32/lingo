@@ -56,6 +56,8 @@ export default function Workbench({
   const [error, setError] = useState("");
   const [picker, setPicker] = useState<"source" | "target" | null>(null);
   const [copied, setCopied] = useState(0);
+  /** Half-turns the swap arrows have made. */
+  const [swaps, setSwaps] = useState(0);
   const [maxChars, setMaxChars] = useState(FALLBACK_MAX_CHARS);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -175,6 +177,8 @@ export default function Workbench({
     if (changed) void save(changed);
   };
 
+  const closePicker = useCallback(() => setPicker(null), []);
+
   const pickSource = (code: string) => {
     setPicker(null);
     movePair({ source: code, target });
@@ -194,6 +198,7 @@ export default function Workbench({
 
   const swap = () => {
     if (!swappable) return;
+    setSwaps((n) => n + 1);
     movePair({
       source: target,
       target: resolve(languages, source || detected),
@@ -239,7 +244,7 @@ export default function Workbench({
   return (
     <div className="flex h-full flex-col">
       {/* ---- Language bar -------------------------------------------------- */}
-      <header className="flex flex-wrap items-center gap-1.5 border-b border-slate-200/80 px-5 py-3 dark:border-slate-800">
+      <header className="flex flex-wrap items-center gap-1.5 border-b border-slate-900/[0.07] px-5 py-3 dark:border-white/[0.07]">
         <div className="relative">
           <LangButton
             label={source ? nameOf(languages, source) : "Detect language"}
@@ -247,17 +252,15 @@ export default function Workbench({
             open={picker === "source"}
             onToggle={() => setPicker((p) => (p === "source" ? null : "source"))}
           />
-          {picker === "source" && (
-            <LangPopover onClose={() => setPicker(null)}>
-              <LangList
-                languages={languages}
-                value={source}
-                allowAuto
-                rows={8}
-                onPick={pickSource}
-              />
-            </LangPopover>
-          )}
+          <LangPopover open={picker === "source"} onClose={closePicker}>
+            <LangList
+              languages={languages}
+              value={source}
+              allowAuto
+              rows={8}
+              onPick={pickSource}
+            />
+          </LangPopover>
         </div>
 
         <button
@@ -271,7 +274,10 @@ export default function Workbench({
           }
           className="ghost px-2 disabled:opacity-30 disabled:hover:bg-transparent"
         >
-          <SwapIcon className="text-[15px]" />
+          <SwapIcon
+            className="swap-icon text-[15px]"
+            style={{ rotate: `${swaps * 180}deg` }}
+          />
         </button>
 
         <div className="relative">
@@ -281,21 +287,19 @@ export default function Workbench({
             open={picker === "target"}
             onToggle={() => setPicker((p) => (p === "target" ? null : "target"))}
           />
-          {picker === "target" && (
-            <LangPopover onClose={() => setPicker(null)}>
-              <LangList
-                languages={languages}
-                value={target}
-                rows={8}
-                onPick={pickTarget}
-              />
-            </LangPopover>
-          )}
+          <LangPopover open={picker === "target"} onClose={closePicker}>
+            <LangList
+              languages={languages}
+              value={target}
+              rows={8}
+              onPick={pickTarget}
+            />
+          </LangPopover>
         </div>
 
         <div className="ml-auto flex items-center gap-2">
           {busy && (
-            <span className="text-[12px] text-slate-400 dark:text-slate-500">
+            <span className="fx-appear text-[12px] text-slate-400 dark:text-slate-500">
               Translating…
             </span>
           )}
@@ -304,7 +308,7 @@ export default function Workbench({
               type="button"
               onClick={() => void run(input, source, target, true)}
               disabled={!input.trim() || over || busy}
-              className="accent accent-hover rounded-lg px-3.5 py-1.5 text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40"
+              className="btn-main"
             >
               Translate
             </button>
@@ -313,7 +317,7 @@ export default function Workbench({
       </header>
 
       {/* ---- Panes --------------------------------------------------------- */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-slate-200/80 md:grid-cols-2 md:divide-x md:divide-y-0 dark:divide-slate-800">
+      <div className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-slate-900/[0.07] md:grid-cols-2 md:divide-x md:divide-y-0 dark:divide-white/[0.07]">
         {/* Source */}
         <section className="flex min-h-0 flex-col">
           <textarea
@@ -346,7 +350,7 @@ export default function Workbench({
                   setError("");
                   inputRef.current?.focus();
                 }}
-                className="ghost ml-auto"
+                className="ghost fx-appear ml-auto"
               >
                 <CloseIcon className="text-[13px]" />
                 Clear
@@ -356,7 +360,7 @@ export default function Workbench({
         </section>
 
         {/* Target */}
-        <section className="flex min-h-0 flex-col bg-white/40 dark:bg-slate-950/30">
+        <section className="flex min-h-0 flex-col bg-white dark:bg-[#141720]">
           <div className="tidy-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4">
             {needsKey ? (
               <NoKey onOpenSettings={onOpenSettings} />
@@ -385,7 +389,10 @@ export default function Workbench({
 
           <div className="flex flex-wrap items-center gap-2 px-5 pb-3 pt-1">
             {detectedName && (
-              <span className="accent-soft rounded-md px-2 py-0.5 text-[11px] font-medium">
+              <span
+                key={detectedName}
+                className="accent-soft fx-land rounded-md px-2 py-0.5 text-[11.5px]"
+              >
                 Detected {detectedName}
               </span>
             )}
@@ -405,7 +412,14 @@ export default function Workbench({
               className="ghost ml-auto disabled:opacity-40 disabled:hover:bg-transparent"
               title="Copy the translation and save it to History"
             >
-              <CopyIcon className="text-[13px]" />
+              {copied > 0 ? (
+                <CheckIcon
+                  key="done"
+                  className="fx-land text-[13px] text-emerald-600 dark:text-emerald-400"
+                />
+              ) : (
+                <CopyIcon key="copy" className="text-[13px]" />
+              )}
               Copy
             </button>
           </div>
@@ -435,7 +449,7 @@ function NoKey({ onOpenSettings }: { onOpenSettings: () => void }) {
       <button
         type="button"
         onClick={onOpenSettings}
-        className="accent accent-hover mt-3 rounded-lg px-3.5 py-1.5 text-[13px] font-semibold transition"
+        className="btn-main mt-3"
       >
         Add a key
       </button>

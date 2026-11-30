@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { useListMotion } from "../components/motion/useListMotion";
 import {
+  CheckIcon,
   ClockIcon,
   CopyIcon,
   ExpandIcon,
@@ -44,6 +46,17 @@ export default function History({
   onOpen: (entry: HistoryEntry) => void;
 }) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  /** The search `entries` answers, which can lag behind the one typed. */
+  const [shown, setShown] = useState("");
+  const listRef = useRef<HTMLUListElement>(null);
+  useListMotion(listRef, shown);
+  /** The row just copied from. */
+  const [copied, setCopied] = useState<number | null>(null);
+  useEffect(() => {
+    if (copied === null) return;
+    const t = setTimeout(() => setCopied(null), 1300);
+    return () => clearTimeout(t);
+  }, [copied]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -53,6 +66,7 @@ export default function History({
       .list(query)
       .then((rows) => {
         setEntries(rows);
+        setShown(query);
         setError("");
       })
       .catch((e) => setError(String(e)))
@@ -74,8 +88,8 @@ export default function History({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-3 border-b border-slate-200/80 px-5 py-3 dark:border-slate-800">
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 focus-within:border-iris-400 focus-within:ring-4 focus-within:ring-iris-500/15 dark:border-slate-700 dark:bg-slate-900">
+      <header className="flex items-center gap-3 border-b border-slate-900/[0.07] px-5 py-3 dark:border-white/[0.07]">
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-900/[0.12] bg-white px-3 py-1.5 transition-[border-color,box-shadow] duration-200 focus-within:border-iris-500 focus-within:ring-[3px] focus-within:ring-iris-500/15 dark:border-white/[0.12] dark:bg-[#12151d]">
           <SearchIcon className="shrink-0 text-[14px] text-slate-400" />
           <input
             value={query}
@@ -105,10 +119,8 @@ export default function History({
         )}
 
         {loaded && !error && entries.length === 0 && (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-            <span className="accent-soft flex h-11 w-11 items-center justify-center rounded-xl">
-              <ClockIcon className="text-[19px]" />
-            </span>
+          <div className="fx-appear flex h-full flex-col items-center justify-center gap-2 text-center">
+            <ClockIcon className="mb-1 text-[26px] text-slate-400 dark:text-slate-500" />
             <p className="text-[14px] font-medium">
               {query ? "Nothing matches that." : "No translations yet."}
             </p>
@@ -120,11 +132,13 @@ export default function History({
           </div>
         )}
 
-        <ul className="space-y-2">
+        {/* Mounted even when empty: the last row leaves from it. */}
+        <ul ref={listRef} className="relative space-y-2">
           {entries.map((e) => (
             <li
               key={e.id}
-              className="sheet group rounded-xl px-4 py-3 transition-shadow hover:shadow-md hover:shadow-slate-950/[0.06] dark:hover:shadow-black/30"
+              data-flip={e.id}
+              className="sheet group rounded-xl px-4 py-3 transition-colors hover:border-slate-900/[0.18] dark:hover:border-white/[0.18]"
             >
               <div className="mb-1.5 flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
                 <span className="font-mono uppercase tracking-wide">
@@ -148,11 +162,21 @@ export default function History({
                   </button>
                   <button
                     type="button"
-                    onClick={() => void writeText(e.targetText)}
+                    onClick={() => {
+                      void writeText(e.targetText);
+                      setCopied(e.id);
+                    }}
                     className="ghost px-1.5 py-1"
                     title="Copy the translation"
                   >
-                    <CopyIcon className="text-[13px]" />
+                    {copied === e.id ? (
+                      <CheckIcon
+                        key="done"
+                        className="fx-land text-[13px] text-emerald-600 dark:text-emerald-400"
+                      />
+                    ) : (
+                      <CopyIcon key="copy" className="text-[13px]" />
+                    )}
                   </button>
                   <button
                     type="button"
@@ -173,7 +197,7 @@ export default function History({
                 </div>
 
                 {e.pinned && (
-                  <PinIcon className="text-[12px] text-iris-500 group-hover:hidden" />
+                  <PinIcon className="fx-land text-[12px] text-iris-500 group-hover:hidden" />
                 )}
               </div>
 

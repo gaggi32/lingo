@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDownIcon, SearchIcon } from "./icons";
 import { Kbd } from "./Kbd";
+import { Presence } from "./motion/Presence";
 import type { Language } from "../lib/types";
 
 /**
@@ -141,8 +142,8 @@ export function LangList({
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg shadow-slate-950/10 dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/40">
-      <div className="flex items-center gap-2 border-b border-slate-200/80 px-3 py-2 dark:border-slate-700/70">
+    <div className="float overflow-hidden rounded-xl">
+      <div className="flex items-center gap-2 border-b border-slate-900/[0.07] px-3 py-2 dark:border-white/[0.07]">
         <SearchIcon className="shrink-0 text-[14px] text-slate-400" />
         <input
           ref={searchRef}
@@ -220,13 +221,13 @@ function Row({
       tabIndex={-1}
       onClick={onPick}
       className={[
-        "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-left text-[13px] transition-colors",
+        "no-press flex w-full items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-left text-[13px]",
         active
-          ? "bg-iris-50 font-medium text-iris-700 dark:bg-iris-500/15 dark:text-iris-200"
+          ? "accent-soft"
           : cursor
             ? "bg-slate-100 text-slate-900 dark:bg-white/10 dark:text-slate-100"
             : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5",
-        cursor ? "ring-1 ring-inset ring-iris-500/40 dark:ring-iris-400/40" : "",
+        cursor && active ? "ring-1 ring-inset ring-iris-500/30" : "",
       ].join(" ")}
     >
       <span className="w-12 shrink-0 font-mono text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
@@ -267,13 +268,15 @@ export function LangButton({
       onClick={onToggle}
       title={title}
       className={[
-        "inline-flex min-w-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+        "inline-flex min-w-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium",
         open
-          ? "bg-iris-50 text-iris-700 ring-1 ring-inset ring-iris-500/25 dark:bg-iris-500/15 dark:text-iris-200 dark:ring-iris-400/25"
-          : "text-slate-600 hover:bg-slate-900/[0.06] dark:text-slate-300 dark:hover:bg-white/10",
+          ? "bg-slate-900/[0.06] text-slate-900 dark:bg-white/10 dark:text-slate-50"
+          : "text-slate-700 hover:bg-slate-900/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.07]",
       ].join(" ")}
     >
-      <span className="truncate">{label}</span>
+      <span key={label} className="fx-roll truncate">
+        {label}
+      </span>
       <span className="shrink-0 font-mono text-[10px] uppercase opacity-50">
         {code}
       </span>
@@ -287,10 +290,12 @@ export function LangButton({
 
 /** Floating variant for the desk window: the list, plus click-away to close. */
 export function LangPopover({
+  open,
   onClose,
   align = "left",
   children,
 }: {
+  open: boolean;
   onClose: () => void;
   align?: "left" | "right";
   children: React.ReactNode;
@@ -298,6 +303,7 @@ export function LangPopover({
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!open) return;
     const away = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose();
     };
@@ -315,16 +321,18 @@ export function LangPopover({
       document.removeEventListener("mousedown", away);
       document.removeEventListener("keydown", esc, true);
     };
-  }, [onClose]);
+  }, [open, onClose]);
 
   return (
     <div
       ref={ref}
-      className={`pop-in absolute top-[calc(100%+6px)] z-30 w-64 ${
+      className={`absolute top-[calc(100%+6px)] z-30 w-64 ${
         align === "right" ? "right-0" : "left-0"
       }`}
     >
-      {children}
+      <Presence when={open} motion="pop">
+        {children}
+      </Presence>
     </div>
   );
 }

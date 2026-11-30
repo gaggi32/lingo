@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { ChangelogEntry, ChangelogSection } from "../lib/changelog";
 import { ChevronDownIcon } from "../components/icons";
+import { Presence } from "../components/motion/Presence";
 
 interface Props {
   /** The running version, named in the title. */
@@ -26,7 +27,7 @@ export default function WhatsNew({ version, entries, more, onDone }: Props) {
     >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h2 id="whats-new-title" className="text-[15px] font-semibold tracking-tight">
+          <h2 id="whats-new-title" className="text-[15px] font-medium">
             What's new
           </h2>
           <p className="mt-0.5 text-[12.5px] text-slate-500 dark:text-slate-400">
@@ -37,7 +38,7 @@ export default function WhatsNew({ version, entries, more, onDone }: Props) {
         <button
           type="button"
           onClick={onDone}
-          className="accent accent-hover shrink-0 rounded-lg px-3 py-1 text-[12.5px] font-semibold transition"
+          className="btn-main px-3 py-1"
         >
           Got it
         </button>
@@ -75,7 +76,7 @@ export function ReleaseEntries({
       className={
         compact
           ? "divide-y divide-black/10 dark:divide-white/10"
-          : "divide-y divide-slate-200/80 dark:divide-slate-700/60"
+          : "divide-y divide-slate-900/[0.07] dark:divide-white/[0.07]"
       }
     >
       {entries.map((entry) => {
@@ -96,14 +97,14 @@ export function ReleaseEntries({
               }
               className={
                 compact
-                  ? "flex w-full items-center gap-1.5 rounded-md py-1 text-left hover:bg-black/5 dark:hover:bg-white/5"
-                  : "flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800/70"
+                  ? "no-press flex w-full items-center gap-1.5 rounded-md py-1 text-left hover:bg-black/5 dark:hover:bg-white/5"
+                  : "no-press flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800/70"
               }
             >
               <ChevronDownIcon
                 className={`shrink-0 opacity-50 transition-transform ${compact ? "text-[11px]" : "text-[13px]"} ${isOpen ? "" : "-rotate-90"}`}
               />
-              <span className={`font-semibold tabular-nums ${compact ? "text-[11.5px]" : "text-[13px]"}`}>
+              <span className={`font-medium tabular-nums ${compact ? "text-[11.5px]" : "text-[13px]"}`}>
                 {entry.version}
               </span>
               {entry.date && !compact && (
@@ -117,11 +118,11 @@ export function ReleaseEntries({
                 </span>
               )}
             </button>
-            {isOpen && (
+            <Presence when={isOpen} motion="fold">
               <div className={compact ? "pb-1.5 pl-4 pt-1" : "pb-2 pl-6 pt-1.5"}>
                 <ChangeSections sections={entry.sections} compact={compact} />
               </div>
-            )}
+            </Presence>
           </div>
         );
       })}
@@ -157,8 +158,8 @@ export function ChangeSections({
             <span
               className={
                 compact
-                  ? "text-[10.5px] font-semibold uppercase tracking-wide opacity-75"
-                  : `inline-flex h-5 items-center rounded-full px-2 text-[11px] font-semibold tracking-wide ${tag.cls}`
+                  ? "text-[11px] font-medium opacity-75"
+                  : `inline-flex h-5 items-center rounded-md px-1.5 text-[11.5px] font-medium ${tag.cls}`
               }
             >
               {tag.label}

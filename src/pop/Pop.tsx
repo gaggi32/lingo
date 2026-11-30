@@ -608,7 +608,7 @@ function NoKey({ onOpenSettings }: { onOpenSettings: () => void }) {
       <button
         type="button"
         onClick={onOpenSettings}
-        className="accent accent-hover mt-3 rounded-lg px-3.5 py-1.5 text-[13px] font-semibold transition"
+        className="btn-main mt-3"
       >
         Open Settings
       </button>
