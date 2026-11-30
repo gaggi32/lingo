@@ -2,6 +2,10 @@
 
 All notable changes to Lingo. Versions from 0.2.0 on match the GitHub releases.
 
+## [1.3.1] — 2026-11-30
+### Fixed
+- After an update Lingo opens its window. If it had been started at login, it came back only in the tray and seemed not to open.
+
 ## [1.3.0] — 2026-11-30
 ### Added
 - The pop-up also animates when it closes, rolling back up.
