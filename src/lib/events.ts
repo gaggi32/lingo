@@ -28,8 +28,13 @@ export interface PopShow {
   seed: string | null;
 }
 
-export const onPopShow = (cb: (p: PopShow) => void): Promise<UnlistenFn> =>
-  listen<PopShow>("pop-show", (e) => cb(e.payload));
+/** How Rust and the pop-up agree on showing and hiding it (`usePopPhase`). */
+export const POP_EVENTS = {
+  open: "pop-show",
+  close: "pop-hide",
+  closed: "pop_closed",
+  isOpen: "pop_is_open",
+};
 
 /**
  * Rust emits this after every translation, and whenever Google refuses for

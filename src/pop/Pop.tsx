@@ -3,9 +3,10 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {
   currentMonitor,
   getCurrentWindow,
-  LogicalSize,
   PhysicalPosition,
 } from "@tauri-apps/api/window";
+import { useCardFit } from "../components/motion/useCardFit";
+import { usePopPhase } from "../components/motion/usePopPhase";
 import { Kbd } from "../components/Kbd";
 import { LangButton, LangList } from "../components/LangPicker";
 import {
@@ -27,8 +28,9 @@ import {
 } from "../lib/api";
 import {
   notifySettingsChanged,
-  onPopShow,
   onSettingsChanged,
+  POP_EVENTS,
+  type PopShow,
 } from "../lib/events";
 import { nameOf, resolve } from "../lib/languages";
 import { startPair, withLastPair } from "../lib/pair";
@@ -37,12 +39,10 @@ import { useLanguages } from "../lib/useLanguages";
 import { record } from "../lib/history";
 import type { Settings, Translation } from "../lib/types";
 
-/** Must match the `pop` window width in tauri.conf.json. */
+/** The card's width; the window is wider by the room around it. */
 const WIDTH = 560;
 /** Breathing room around the card, so its shadow is not clipped. */
 const PAD = 10;
-/** Past this the card scrolls internally instead of growing further. */
-const MAX_HEIGHT = 560;
 /** How far down the screen the card is parked, as a share of the work area. */
 const TOP_FRACTION = 0.2;
 
@@ -69,13 +69,12 @@ export default function Pop() {
   const [error, setError] = useState("");
   const [picker, setPicker] = useState<Picker>(null);
   const [copied, setCopied] = useState(0);
-  /** Bumped on every summon so the unfurl entrance replays. */
-  const [appear, setAppear] = useState(0);
+  /** Half-turns the swap arrows have made. */
+  const [swaps, setSwaps] = useState(0);
 
   const cardRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  /** Height last pushed to the OS, so identical layouts don't re-resize. */
-  const appliedHeight = useRef(0);
   /** Guards against a slow response overwriting a newer one. */
   const requestSeq = useRef(0);
 
@@ -145,6 +144,8 @@ export default function Pop() {
 
   // ---- Placement and sizing ------------------------------------------------
 
+  const refit = useCardFit(cardRef, innerRef, { width: WIDTH + PAD * 2, pad: PAD });
+
   /**
    * Park the card near the top of the work area, horizontally centred —
    * launcher placement rather than dead-centre, which would sit on top of
@@ -174,56 +175,6 @@ export default function Pop() {
       await win.center().catch(() => {});
     }
   }, [win]);
-
-  /**
-   * Grow and shrink the window to whatever the card currently needs. The card
-   * is anchored at its top-left, so this unrolls downward — and if that would
-   * run off the bottom of the screen, the window lifts just enough to fit.
-   */
-  useEffect(() => {
-    const card = cardRef.current;
-    if (!card) return;
-
-    const apply = (cardHeight: number) => {
-      const height = Math.min(
-        Math.ceil(cardHeight) + PAD * 2,
-        MAX_HEIGHT + PAD * 2,
-      );
-      if (height === appliedHeight.current) return;
-      appliedHeight.current = height;
-
-      void (async () => {
-        await win.setSize(new LogicalSize(WIDTH + PAD * 2, height));
-        try {
-          const mon = await currentMonitor();
-          if (!mon) return;
-          const pos = await win.outerPosition();
-          const bottom = mon.workArea.position.y + mon.workArea.size.height;
-          const overflow = pos.y + height * mon.scaleFactor - bottom;
-          if (overflow > 0) {
-            await win.setPosition(
-              new PhysicalPosition(
-                pos.x,
-                Math.max(mon.workArea.position.y, pos.y - Math.ceil(overflow)),
-              ),
-            );
-          }
-        } catch {
-          /* Placement is cosmetic; a failure here must not break translating. */
-        }
-      })();
-    };
-
-    const ro = new ResizeObserver((entries) => {
-      apply(entries[0].contentRect.height);
-    });
-    ro.observe(card);
-    apply(card.getBoundingClientRect().height);
-    return () => ro.disconnect();
-    // `appear` re-keys the card, so each summon hands us a brand new node —
-    // without it here the observer would be left watching a detached one and
-    // the window would stop sizing itself after the first summon.
-  }, [win, appear]);
 
   // ---- Translating ---------------------------------------------------------
 
@@ -285,31 +236,25 @@ export default function Pop() {
     setCopied(0);
   }, []);
 
-  useEffect(() => {
-    const un = onPopShow(({ seed }) => {
-      void (async () => {
-        const s = await loadSettings();
-        if (s?.preserveInput && !seed) {
-          setPicker(null);
-          setCopied(0);
-        } else {
-          reset(seed ?? "");
-        }
-        setAppear((n) => n + 1);
-        await place();
-        focusInput();
-        // A seeded card should already be showing the answer by the time the
-        // user has finished reading it, so skip the debounce.
-        if (seed?.trim() && s && !needsKey) {
-          const pair = startPair(s);
-          void run(seed, pair.source, pair.target);
-        }
-      })();
-    });
-    return () => {
-      un.then((f) => f());
-    };
-  }, [loadSettings, needsKey, place, reset, run]);
+  const { phase, onAnimationEnd } = usePopPhase<PopShow>(POP_EVENTS, async (shown) => {
+    const seed = shown?.seed ?? "";
+    const s = await loadSettings();
+    if (s?.preserveInput && !seed) {
+      setPicker(null);
+      setCopied(0);
+    } else {
+      reset(seed);
+    }
+    await place();
+    refit();
+    focusInput();
+    // A seeded card should already be showing the answer by the time the
+    // user has finished reading it, so skip the debounce.
+    if (seed.trim() && s && !needsKey) {
+      const pair = startPair(s);
+      void run(seed, pair.source, pair.target);
+    }
+  });
 
   // First mount: position the (still hidden) window so the first summon does
   // not visibly jump into place. This runs once and must keep doing so — a
@@ -366,6 +311,7 @@ export default function Pop() {
     const nextTarget = resolve(languages, source || detected);
     setSource(nextSource);
     setTarget(nextTarget);
+    setSwaps((n) => n + 1);
     void remember(nextSource, nextTarget);
     if (result) {
       setInput(result.text);
@@ -453,17 +399,21 @@ export default function Pop() {
   return (
     <div className="h-screen w-screen p-2.5">
       <div
-        key={appear}
         ref={cardRef}
-        className="unfurl relative overflow-hidden rounded-[18px] border border-slate-200/80 bg-white/95 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.35)] backdrop-blur-xl dark:border-slate-700/60 dark:bg-slate-900/90"
+        data-card
+        data-phase={phase}
+        onAnimationEnd={onAnimationEnd}
+        className="relative overflow-hidden rounded-[14px] border border-slate-900/[0.12] bg-white shadow-[0_3px_9px_rgba(15,23,42,0.2)] dark:border-white/[0.12] dark:bg-[#171a23] dark:shadow-[0_3px_9px_rgba(0,0,0,0.45)]"
       >
         {/* The accent spine: Lingo's one piece of colour, and the thing the
             entrance animation unrolls from. */}
-        <div className="spine pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-gradient-to-b from-iris-400 via-iris-500 to-iris-700" />
+        <div className="spine pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-iris-500" />
 
-        <div className="settle pl-[3px]">
+        {/* At its natural height, which is what the window is sized to: the
+            card around it may still be gliding there. */}
+        <div ref={innerRef} className="flow-root pl-[3px]">
           {/* Header: the language pair, and a drag handle between the pills. */}
-          <div className="flex items-center gap-1 px-2.5 pt-2.5">
+          <div className="line flex items-center gap-1 px-2.5 pt-2.5">
             <LangButton
               label={sourceLabel}
               code={source || "auto"}
@@ -484,7 +434,10 @@ export default function Pop() {
               }
               className="ghost px-1.5 disabled:opacity-30 disabled:hover:bg-transparent"
             >
-              <SwapIcon className="text-[14px]" />
+              <SwapIcon
+                className="swap-icon text-[14px]"
+                style={{ rotate: `${swaps * 180}deg` }}
+              />
               <Kbd>Tab</Kbd>
             </button>
 
@@ -501,7 +454,7 @@ export default function Pop() {
             <div className="h-7 flex-1" data-tauri-drag-region aria-hidden />
 
             {detectedName && (
-              <span className="accent-soft hidden shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide sm:inline">
+              <span className="accent-soft fx-land hidden shrink-0 rounded-md px-1.5 py-0.5 text-[11px] sm:inline">
                 {detectedName}
               </span>
             )}
@@ -517,7 +470,7 @@ export default function Pop() {
           </div>
 
           {picker ? (
-            <div className="pop-in p-2.5">
+            <div key={picker} className="fx-appear p-2.5">
               <LangList
                 languages={languages}
                 value={picker === "source" ? source : target}
@@ -545,7 +498,8 @@ export default function Pop() {
                 onKeyDown={onInputKeyDown}
                 placeholder="Type or paste something to translate"
                 autoFocus
-                className="tidy-scroll max-h-[140px] w-full bg-transparent px-4 pb-2.5 pt-2 text-[15px] leading-relaxed text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-50 dark:placeholder:text-slate-500"
+                style={{ "--i": 1 } as React.CSSProperties}
+                className="line tidy-scroll block max-h-[140px] w-full bg-transparent px-4 pb-2.5 pt-2 text-[15px] leading-relaxed text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-50 dark:placeholder:text-slate-500"
               />
 
               {/* The divider doubles as the progress track while a request
@@ -556,8 +510,9 @@ export default function Pop() {
                 }`}
               />
 
+              <div className="line" style={{ "--i": 2 } as React.CSSProperties}>
               {error ? (
-                <p className="ink-in flex items-start gap-2 px-4 py-3 text-[13px] text-rose-600 dark:text-rose-400">
+                <p className="ink-in tidy-scroll flex max-h-[220px] overflow-y-auto items-start gap-2 px-4 py-3 text-[13px] text-rose-600 dark:text-rose-400">
                   <AlertIcon className="mt-[3px] shrink-0 text-[14px]" />
                   <span data-selectable>{error}</span>
                 </p>
@@ -578,9 +533,13 @@ export default function Pop() {
                       : "Nothing to translate yet."}
                 </p>
               )}
+              </div>
 
               {/* Footer: what the keys do, and the explicit copy affordance. */}
-              <div className="flex items-center gap-2 border-t border-slate-200/70 px-3 py-1.5 dark:border-slate-700/60">
+              <div
+                style={{ "--i": 3 } as React.CSSProperties}
+                className="line flex items-center gap-2 border-t border-slate-900/[0.07] px-3 py-1.5 dark:border-white/[0.07]"
+              >
                 <span className="flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
                   <EnterIcon className="text-[12px]" />
                   {result ? "copy & close" : "translate"}
@@ -609,7 +568,14 @@ export default function Pop() {
                   className="ghost ml-auto disabled:opacity-40 disabled:hover:bg-transparent"
                   title="Copy the translation"
                 >
-                  <CopyIcon className="text-[13px]" />
+                  {copied > 0 ? (
+                    <CheckIcon
+                      key="done"
+                      className="fx-land text-[13px] text-emerald-600 dark:text-emerald-400"
+                    />
+                  ) : (
+                    <CopyIcon key="copy" className="text-[13px]" />
+                  )}
                   Copy
                 </button>
               </div>

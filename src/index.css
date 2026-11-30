@@ -90,69 +90,79 @@ html.pop [data-selectable] {
 }
 
 /* ----------------------------------------------------------------------------
- * Unfurl: the pop-up's entrance.
+ * The pop-up's entrance and exit.
  *
- * The card arrives as a thin bright strip on the accent spine and unrolls
- * downward — a slip of paper pulled out rather than a box fading in. Re-keying
- * the element in React replays it on every summon.
+ * A slip of paper: the accent spine draws itself, the sheet unrolls downward
+ * from its top edge, and its lines settle one after another. Going, it rolls
+ * back up. It is uncovered with a clip rather than scaled, so nothing is ever
+ * squashed. The clip reaches past the edges once open, for the shadow.
+ *
+ * data-phase on the card (usePopPhase.ts): "gone" (nothing drawn), "in",
+ * "out". The page hides the window when `card-out` ends, so it must end
+ * invisible.
  * ------------------------------------------------------------------------- */
-@keyframes unfurl {
+[data-card][data-phase="gone"] {
+  opacity: 0;
+}
+[data-card][data-phase="in"] {
+  animation: card-in 460ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+[data-card][data-phase="out"] {
+  animation: card-out 170ms cubic-bezier(0.5, 0, 0.9, 0.5) both;
+}
+@keyframes card-in {
   0% {
     opacity: 0;
-    transform: scaleY(0.06) translateY(-10px);
-    filter: blur(6px);
+    translate: 0 -8px;
+    clip-path: inset(0 0 100% 0 round 14px);
   }
-  55% {
+  18% {
     opacity: 1;
-    transform: scaleY(1.03) translateY(0);
-    filter: blur(0);
-  }
-  78% {
-    transform: scaleY(0.99);
   }
   100% {
     opacity: 1;
-    transform: scaleY(1);
-    filter: blur(0);
+    translate: 0 0;
+    clip-path: inset(-10px -10px -10px -10px round 14px);
+  }
+}
+@keyframes card-out {
+  0% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 14px);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -6px;
+    clip-path: inset(0 0 92% 0 round 14px);
   }
 }
 
-/* The accent spine draws itself top-to-bottom just behind the unrolling card. */
+[data-phase="in"] .spine {
+  animation: spine-draw 560ms 60ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  transform-origin: top center;
+}
 @keyframes spine-draw {
-  0% {
+  from {
     transform: scaleY(0);
   }
-  100% {
-    transform: scaleY(1);
-  }
 }
 
-/* Contents settle a beat after the sheet lands. */
-@keyframes settle {
-  0% {
+[data-phase="in"] .line {
+  animation: line-in 380ms calc(90ms + var(--i, 0) * 45ms) cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes line-in {
+  from {
     opacity: 0;
-    transform: translateY(6px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
+    translate: 0 8px;
   }
 }
 
-.unfurl {
-  animation: unfurl 340ms cubic-bezier(0.2, 1.1, 0.35, 1) both;
-  transform-origin: top center;
-  will-change: transform, opacity, filter;
-}
-
-.spine {
-  animation: spine-draw 420ms cubic-bezier(0.2, 1, 0.35, 1) both;
-  transform-origin: top center;
-}
-
-.settle {
-  animation: settle 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: 90ms;
+/* Each press of swap turns the arrows half a turn further. */
+.swap-icon {
+  transition: rotate 0.34s var(--ease-spring);
 }
 
 /* Translated text resolves out of a blur, the way ink stops bleeding. */

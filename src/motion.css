@@ -1,0 +1,160 @@
+/* Motion shared by both windows: things that come and go, gliding highlights,
+   pressed buttons, the switch. Same easing and timing as Flashcards and Prep.
+   Never make input wait for any of it. The pop-up's own entrance is in
+   index.css. */
+
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.55, 1);
+}
+
+/* ---------- coming and going (components/motion/Presence.tsx) ----------
+   data-state: "in" comes, "still" is there, "out" goes. Going is a little
+   quicker than coming. Only `backwards` on the way in: a leftover transform
+   would trap popovers under later elements. */
+@keyframes fx-pop-in {
+  from { opacity: 0; translate: 0 -6px; scale: 0.96; }
+}
+@keyframes fx-pop-out {
+  to { opacity: 0; translate: 0 -6px; scale: 0.97; }
+}
+.fx-pop { transform-origin: top center; }
+.fx-pop[data-state="in"] { animation: fx-pop-in 0.2s var(--ease-out) backwards; }
+.fx-pop[data-state="out"] { animation: fx-pop-out 0.15s ease-in forwards; }
+
+.fx-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fx-fold__in { display: flow-root; min-height: 0; }
+.fx-fold:not([data-state="still"]) > .fx-fold__in { overflow: hidden; }
+@keyframes fx-fold-in {
+  from { grid-template-rows: 0fr; opacity: 0; }
+}
+@keyframes fx-fold-out {
+  to { grid-template-rows: 0fr; opacity: 0; }
+}
+.fx-fold[data-state="in"] { animation: fx-fold-in 0.26s var(--ease-out) backwards; }
+.fx-fold[data-state="out"] { animation: fx-fold-out 0.22s cubic-bezier(0.4, 0, 0.6, 1) forwards; }
+
+@keyframes fx-fade { from { opacity: 0; } }
+@keyframes fx-fade-out { to { opacity: 0; } }
+.fx-scrim[data-state="in"] { animation: fx-fade 0.2s ease backwards; }
+.fx-scrim[data-state="out"] { animation: fx-fade-out 0.18s ease-in forwards; }
+
+/* Where only coming in matters: what takes the place of something else. */
+@keyframes fx-appear {
+  from { opacity: 0; translate: 0 5px; }
+}
+.fx-appear { animation: fx-appear 0.24s var(--ease-out) backwards; }
+
+/* A screen comes in from the side it lies on. */
+@keyframes fx-screen {
+  from { opacity: 0; translate: var(--from, 0) 0; }
+}
+.fx-screen { animation: fx-screen 0.32s var(--ease-out) backwards; }
+.fx-screen[data-from="right"] { --from: 28px; }
+.fx-screen[data-from="left"] { --from: -28px; }
+
+/* Words and numbers roll to their new value. */
+@keyframes fx-roll {
+  from { opacity: 0; translate: 0 70%; }
+}
+.fx-roll { display: inline-block; animation: fx-roll 0.3s var(--ease-out) backwards; }
+
+/* A mark that lands. */
+@keyframes fx-land {
+  from { opacity: 0; scale: 0.4; }
+}
+.fx-land { animation: fx-land 0.3s var(--ease-spring) backwards; }
+
+/* ---------- the gliding highlight (components/motion/useGlide.ts) ---------- */
+.fx-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    translate 0.28s var(--ease-out),
+    width 0.28s var(--ease-out),
+    height 0.28s var(--ease-out);
+}
+
+/* ---------- buttons ----------
+   Everything pressed gives a little. `no-press`: wide rows and anything with
+   its own feedback. The :not() also outranks Tailwind's transition classes. */
+button:not(.no-press) {
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    opacity 0.15s ease,
+    scale 0.14s var(--ease-out);
+}
+button:not(.no-press):active:not(:disabled) { scale: 0.96; }
+
+/* ---------- on/off switch ---------- */
+.switch {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--switch-off);
+  cursor: pointer;
+  transition: background-color 0.22s ease;
+}
+.switch[aria-checked="true"] { background: var(--switch-on); }
+.switch:disabled { opacity: 0.5; cursor: default; }
+.switch:focus-visible { outline: 2px solid var(--switch-on); outline-offset: 2px; }
+.switch__knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition:
+    translate 0.26s var(--ease-spring),
+    width 0.16s ease,
+    background-color 0.22s ease;
+}
+.switch[aria-checked="true"] .switch__knob {
+  translate: 16px 0;
+  background: var(--switch-knob-on, #fff);
+}
+/* A held knob stretches toward where it is going. */
+.switch:active:not(:disabled) .switch__knob { width: 22px; }
+.switch[aria-checked="true"]:active:not(:disabled) .switch__knob { translate: 12px 0; }
+
+/* ---------- folding text (<details>) ---------- */
+:root { interpolate-size: allow-keywords; }
+details::details-content {
+  block-size: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    block-size 0.24s var(--ease-out),
+    opacity 0.2s ease,
+    content-visibility 0.24s allow-discrete;
+}
+details[open]::details-content { block-size: auto; opacity: 1; }
+
+/* Less motion asked for: everything lands at once. Kept just above zero so
+   `animationend` still fires, which hides the pop-up. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}

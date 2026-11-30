@@ -12,10 +12,10 @@ mod settings;
 mod usage;
 
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{
@@ -37,6 +37,26 @@ const MAIN_LABEL: &str = "main";
 
 /// Shared flag for the fullscreen-topmost watchdog (see [`spawn_topmost_watch`]).
 struct TopmostWatch(Arc<AtomicBool>);
+
+/// Where the pop-up is in opening and closing. The page animates both: it is
+/// shown with nothing drawn, and hidden only once the page has played its exit
+/// and painted an empty frame, so the next show never starts from an old one.
+#[derive(Default)]
+struct PopState {
+    /// Meant to be open. False while the exit still plays.
+    open: AtomicBool,
+    /// Counts opens and closes, so a late answer to an old close does nothing.
+    gen: AtomicU64,
+    opened_at: Mutex<Option<Instant>>,
+}
+
+/// Longest the page may take to play its exit before the window is hidden
+/// anyway.
+const CLOSE_GRACE: Duration = Duration::from_millis(600);
+
+/// How long after opening a lost focus doesn't count as a click elsewhere.
+/// Windows can take the focus back for a moment as the window appears.
+const BLUR_GRACE: Duration = Duration::from_millis(400);
 
 /// Passed to ourselves by the autostart entry so a login launch stays in the
 /// tray instead of throwing the desk window at the user.
@@ -156,20 +176,56 @@ fn show_pop(app: &AppHandle, seed: Option<String>) {
     let Some(win) = app.get_webview_window(POP_LABEL) else {
         return;
     };
+    let state = app.state::<PopState>();
+    state.gen.fetch_add(1, Ordering::SeqCst);
+    state.open.store(true, Ordering::SeqCst);
+    *state.opened_at.lock().expect("opened_at mutex poisoned") = Some(Instant::now());
     let _ = win.show();
     let _ = win.unminimize();
     let _ = win.set_focus();
     let _ = win.emit("pop-show", PopShow { seed });
 }
 
+/// Ask the page to play its exit; [`finish_close`] then hides the window.
+fn close_pop(app: &AppHandle) {
+    let state = app.state::<PopState>();
+    if !state.open.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    let gen = state.gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let Some(win) = app.get_webview_window(POP_LABEL) else {
+        return;
+    };
+    let _ = win.emit("pop-hide", gen);
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(CLOSE_GRACE);
+        finish_close(&app, gen);
+    });
+}
+
+/// Hide the window, unless it was opened again since close `gen`.
+fn finish_close(app: &AppHandle, gen: u64) {
+    let state = app.state::<PopState>();
+    if state.gen.load(Ordering::SeqCst) == gen && !state.open.load(Ordering::SeqCst) {
+        if let Some(win) = app.get_webview_window(POP_LABEL) {
+            let _ = win.hide();
+        }
+    }
+}
+
 /// Hotkey / tray-click behaviour: summon the card, or dismiss it if it is
-/// already up.
+/// already up. Up but behind something else, it only comes forward.
 fn toggle_pop(app: &AppHandle) {
     let Some(win) = app.get_webview_window(POP_LABEL) else {
         return;
     };
-    if win.is_visible().unwrap_or(false) {
-        let _ = win.hide();
+    if app.state::<PopState>().open.load(Ordering::SeqCst) {
+        if win.is_focused().unwrap_or(false) {
+            close_pop(app);
+        } else {
+            let _ = win.set_focus();
+        }
         return;
     }
     let seed = if app.state::<AppState>().snapshot().prefill_clipboard {
@@ -653,9 +709,19 @@ async fn install_update(app: AppHandle, window: tauri::WebviewWindow) -> Result<
 
 #[tauri::command]
 fn hide_pop(app: AppHandle) {
-    if let Some(win) = app.get_webview_window(POP_LABEL) {
-        let _ = win.hide();
-    }
+    close_pop(&app);
+}
+
+/// The page has played its exit for close `gen` and drawn an empty frame.
+#[tauri::command]
+fn pop_closed(app: AppHandle, gen: u64) {
+    finish_close(&app, gen);
+}
+
+/// For a page that loads after the hotkey has already opened it.
+#[tauri::command]
+fn pop_is_open(state: tauri::State<'_, PopState>) -> bool {
+    state.open.load(Ordering::SeqCst)
 }
 
 #[tauri::command]
@@ -824,6 +890,7 @@ pub fn run() {
 
     builder
         .manage(TopmostWatch(Arc::new(AtomicBool::new(false))))
+        .manage(PopState::default())
         .invoke_handler(tauri::generate_handler![
             get_settings,
             save_settings,
@@ -840,6 +907,8 @@ pub fn run() {
             install_update,
             max_characters,
             hide_pop,
+            pop_closed,
+            pop_is_open,
             open_desk,
             db_url,
             suspend_shortcut,
@@ -848,7 +917,18 @@ pub fn run() {
         .on_window_event(|window, event| match event {
             // Clicking away dismisses the card, the way a launcher should.
             WindowEvent::Focused(false) if window.label() == POP_LABEL => {
-                let _ = window.hide();
+                let just_opened = window
+                    .state::<PopState>()
+                    .opened_at
+                    .lock()
+                    .expect("opened_at mutex poisoned")
+                    .is_some_and(|t| t.elapsed() < BLUR_GRACE);
+                if just_opened {
+                    // A blip, not a click elsewhere: take the focus back.
+                    let _ = window.set_focus();
+                } else {
+                    close_pop(window.app_handle());
+                }
             }
             // Closing the desk window parks Lingo in the tray rather than
             // quitting — the hotkey has to keep working.
